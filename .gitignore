@@ -1,0 +1,9 @@
+.research/
+*.pdb
+*.tmp
+artifacts/
+/TelaUtil.exe
+/TelaUtil-Windows-x64.zip
+.vs/
+bin/
+obj/

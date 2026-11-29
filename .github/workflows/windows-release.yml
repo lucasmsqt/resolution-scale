@@ -1,0 +1,102 @@
+name: Build e release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    name: Compilar Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Obter código
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Conferir interface
+        run: |
+          $document = [xml](Get-Content -LiteralPath MainWindow.xaml -Raw)
+          $namespaces = New-Object System.Xml.XmlNamespaceManager($document.NameTable)
+          $namespaces.AddNamespace('x', 'http://schemas.microsoft.com/winfx/2006/xaml')
+          $names = @($document.SelectNodes('//*[@x:Name]', $namespaces) | ForEach-Object { $_.GetAttribute('Name', 'http://schemas.microsoft.com/winfx/2006/xaml') })
+          $source = Get-Content -LiteralPath MainWindow.cs -Raw
+          $references = [regex]::Matches($source, 'Get<[^>]+>\("([^"\r\n]+)"\)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+          $missing = @($references | Where-Object { $_ -notin $names })
+          if ($missing.Count -gt 0) { throw ('Controles ausentes: ' + ($missing -join ', ')) }
+
+      - name: Testar integração sem hardware
+        run: ./test-nvidia.ps1
+
+      - name: Compilar e empacotar
+        env:
+          BUILD_REF: ${{ github.ref }}
+          BUILD_TAG: ${{ github.ref_name }}
+        run: |
+          $version = '1.0.0'
+          if ($env:BUILD_REF.StartsWith('refs/tags/')) {
+            if ($env:BUILD_TAG -notmatch '^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw 'Use uma tag como v1.0.0 ou v1.1.0-beta.1.' }
+            $version = $env:BUILD_TAG.Substring(1)
+          }
+          ./package.ps1 -Version $version
+
+      - name: Guardar executável e pacote
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: TelaUtil-windows-x64-${{ github.run_number }}
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publicar release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Baixar o pacote compilado
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: TelaUtil-windows-x64-${{ github.run_number }}
+          path: artifacts
+
+      - name: Conferir integridade
+        working-directory: artifacts
+        run: sha256sum --check SHA256SUMS.txt
+
+      - name: Publicar arquivos para download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          options=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$RELEASE_TAG" \
+            artifacts/TelaUtil.exe \
+            artifacts/TelaUtil-Windows-x64.zip \
+            artifacts/SHA256SUMS.txt \
+            --verify-tag \
+            --title "Tela Útil $RELEASE_TAG" \
+            --notes-file artifacts/RELEASE_NOTES.md \
+            "${options[@]}"

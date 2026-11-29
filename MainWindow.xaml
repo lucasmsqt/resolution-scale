@@ -1,0 +1,83 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Tela Útil · Resoluções do Windows" Width="780" Height="1120"
+        MinWidth="660" MinHeight="700" Background="#0C111B" Foreground="#E8EEF7"
+        FontFamily="Segoe UI" FontSize="14" WindowStartupLocation="Manual">
+  <Window.Resources>
+    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="#222D40"/><Setter Property="Foreground" Value="#E8EEF7"/>
+      <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="15,11"/>
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.82"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.35"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="TextBox"><Setter Property="Background" Value="#0C1320"/><Setter Property="Foreground" Value="#F2F6FC"/><Setter Property="BorderBrush" Value="#34425B"/><Setter Property="Padding" Value="12,9"/><Setter Property="FontSize" Value="19"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+    <Style TargetType="ComboBox"><Setter Property="Padding" Value="10,8"/><Setter Property="Foreground" Value="#111827"/><Setter Property="FontSize" Value="13"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
+    <Style x:Key="Muted" TargetType="TextBlock"><Setter Property="Foreground" Value="#91A0B7"/><Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style x:Key="Eyebrow" TargetType="TextBlock"><Setter Property="Foreground" Value="#91A0B7"/><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+  </Window.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="28,24,28,22">
+      <DockPanel LastChildFill="False">
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+          <Border Width="32" Height="32" Background="#153F46" CornerRadius="8" Margin="0,0,11,0"><TextBlock Text="▣" Foreground="#69E4D0" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+          <StackPanel><TextBlock Text="TELA ÚTIL" FontSize="15" FontWeight="Bold"/><TextBlock Text="Resoluções personalizadas" Style="{StaticResource Muted}"/></StackPanel>
+        </StackPanel>
+        <Button x:Name="OpenSettings" Content="Exibição do Windows ↗" DockPanel.Dock="Right" Padding="12,8" FontSize="12"/>
+      </DockPanel>
+      <TextBlock Text="Sua tela, no tamanho que funciona." FontSize="25" FontWeight="SemiBold" Margin="0,24,0,6"/>
+      <TextBlock Text="Arraste a borda para definir o tamanho. Cadastre a resolução no driver e use-a no Windows e nos jogos que a oferecerem." Foreground="#A3B0C4" Margin="0,0,0,18"/>
+      <ComboBox x:Name="MonitorChoice" Margin="0,0,0,7"/>
+      <TextBlock x:Name="HardwareText" Style="{StaticResource Muted}" Margin="1,0,0,16"/>
+      <Border Background="#151D2B" BorderBrush="#263246" BorderThickness="1" CornerRadius="12" Padding="18,15">
+        <StackPanel>
+          <DockPanel><TextBlock Text="EDITOR DE RESOLUÇÃO" Style="{StaticResource Eyebrow}" DockPanel.Dock="Left"/><TextBlock x:Name="CutText" Text="" Foreground="#F3B58A" FontSize="12" HorizontalAlignment="Right"/></DockPanel>
+          <Border x:Name="PreviewHost" Height="225" Margin="0,10,0,5" Background="#101725" CornerRadius="8"/>
+          <DockPanel Margin="0,0,0,14"><TextBlock Text="● Nova resolução" Foreground="#69E4D0" FontSize="12" DockPanel.Dock="Left"/><TextBlock Text="Referência de tamanho · posição física depende do monitor" Style="{StaticResource Muted}" HorizontalAlignment="Right"/></DockPanel>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="26"/><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="0.75*"/></Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0"><TextBlock Text="LARGURA · PX" Style="{StaticResource Eyebrow}" Margin="0,0,0,6"/><TextBox x:Name="WidthInput" AutomationProperties.Name="Largura em pixels"/></StackPanel>
+            <TextBlock Grid.Column="1" Text="×" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,12" Foreground="#73829A"/>
+            <StackPanel Grid.Column="2"><TextBlock Text="ALTURA · PX" Style="{StaticResource Eyebrow}" Margin="0,0,0,6"/><TextBox x:Name="HeightInput" AutomationProperties.Name="Altura em pixels"/></StackPanel>
+            <StackPanel Grid.Column="4"><TextBlock Text="FREQUÊNCIA · HZ" Style="{StaticResource Eyebrow}" Margin="0,0,0,6"/><TextBox x:Name="HzInput" AutomationProperties.Name="Frequência em hertz"/></StackPanel>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Margin="0,12,0,0"><TextBlock Text="Largura:" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,10,0"/><Button x:Name="Preset90" Content="90%" Padding="11,6" Margin="0,0,6,0" FontSize="12"/><Button x:Name="Preset80" Content="80%" Padding="11,6" Margin="0,0,6,0" FontSize="12"/><Button x:Name="Preset75" Content="75%" Padding="11,6" Margin="0,0,6,0" FontSize="12"/><Button x:Name="PresetFull" Content="Original" Padding="11,6" FontSize="12"/></StackPanel>
+        </StackPanel>
+      </Border>
+      <Expander Header="JOGOS QUE IGNORAM O ALINHAMENTO" IsExpanded="True" Foreground="#E8EEF7" Margin="0,14,0,0"><Border Background="#151D2B" CornerRadius="8" Padding="12"><StackPanel>
+        <TextBlock Text="Escolha Janela nas opções do jogo. Este modo usa o desktop nativo e encaixa a janela na área esquerda, sem depender do recorte da tela cheia." Style="{StaticResource Muted}" Margin="0,0,0,10"/>
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><ComboBox x:Name="GameChoice"/><Button x:Name="RefreshGames" Grid.Column="2" Content="Atualizar" Padding="10,8" FontSize="12"/></Grid>
+        <Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Button x:Name="FitGame" Content="Encaixar jogo à esquerda · 15 s" Background="#69E4D0" Foreground="#082D2C"/><Button x:Name="RestoreGame" Grid.Column="2" Content="Restaurar jogo" IsEnabled="False" Padding="12,8"/></Grid>
+        <TextBlock x:Name="GameStatus" Text="Selecione a janela do jogo. Mantenha o Tela Útil aberto durante o uso." Style="{StaticResource Muted}" Margin="0,10,0,0"/>
+        <TextBlock x:Name="GameHotkeyText" Text="Ctrl + Alt + G encaixa o jogo em foco ou desfaz o ajuste." Style="{StaticResource Muted}" Margin="0,4,0,0"/>
+      </StackPanel></Border></Expander>
+      <Border Background="#153139" BorderBrush="#2B686B" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,12,0,0"><StackPanel>
+        <TextBlock Text="POSICIONAR NA PARTE ESQUERDA" FontWeight="SemiBold" Foreground="#69E4D0" FontSize="12"/>
+        <TextBlock Text="Testa o desktop no canto superior esquerdo, mantendo o sinal físico completo do monitor. Confira o resultado antes de manter." Style="{StaticResource Muted}" Margin="0,5,0,9"/>
+        <Button x:Name="TestLeft" Content="Testar à esquerda · 15 s" Background="#69E4D0" Foreground="#082D2C"/>
+      </StackPanel></Border>
+      <Expander x:Name="ScaleOptions" Header="Opções de escala" Foreground="#91A0B7" Margin="0,12,0,0"><Border Background="#151D2B" CornerRadius="8" Padding="12"><StackPanel>
+        <TextBlock Text="A imagem está esticando?" FontWeight="SemiBold"/>
+        <TextBlock Text="Use a GPU para manter o tamanho original. A imagem ficará centralizada, com bordas pretas; isso não alinha à esquerda." Style="{StaticResource Muted}" Margin="0,4,0,9"/>
+        <StackPanel Orientation="Horizontal"><Button x:Name="CenterScaling" Content="Não esticar" Padding="12,8" FontSize="12" Margin="0,0,8,0"/><Button x:Name="RestoreScaling" Content="Restaurar escala anterior" Padding="12,8" FontSize="12"/></StackPanel>
+      </StackPanel></Border></Expander>
+      <TextBlock x:Name="RegistrationHint" Visibility="Collapsed" Text="Este driver exige um teste de 15 s antes de salvar. Confirme em Salvar e manter para adicionar o modo ao Windows. Para posicionar, use Testar à esquerda." Style="{StaticResource Muted}" Margin="0,12,0,0"/>
+      <Grid Margin="0,16,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Button x:Name="CreateMode" Content="1. Cadastrar no Windows" Background="#69E4D0" Foreground="#082D2C" Grid.Column="0"/>
+        <Button x:Name="TestMode" Content="2. Testar resolução · 15 s" Background="#32496A" Grid.Column="2"/>
+      </Grid>
+      <Border x:Name="TrialBar" Visibility="Collapsed" Background="#273C39" CornerRadius="8" Padding="13" Margin="0,12,0,0">
+        <StackPanel><TextBlock x:Name="CountdownText" FontWeight="SemiBold" Margin="0,0,0,10"/><StackPanel Orientation="Horizontal"><Button x:Name="KeepMode" Content="Manter resolução" Background="#69E4D0" Foreground="#082D2C" Margin="0,0,8,0"/><Button x:Name="RevertMode" Content="Reverter agora"/></StackPanel></StackPanel>
+      </Border>
+      <Border Background="#141E2D" CornerRadius="8" Padding="13,11" Margin="0,12,0,0"><TextBlock x:Name="StatusText" Text="Nenhuma alteração aplicada." Foreground="#B3C7E2" FontSize="13"/></Border>
+      <TextBlock Text="RESOLUÇÕES DISPONÍVEIS NO WINDOWS" Style="{StaticResource Eyebrow}" Margin="0,18,0,7"/>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><ComboBox x:Name="AvailableModes"/><Button x:Name="UseSelected" Content="Carregar no editor" Grid.Column="2" Padding="12,8" FontSize="12"/></Grid>
+      <Grid Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><ComboBox x:Name="CreatedModes" ToolTip="Somente resoluções cadastradas por este programa"/><Button x:Name="DeleteMode" Content="Excluir criada" Grid.Column="2" Padding="12,8" FontSize="12"/></Grid>
+      <DockPanel Margin="0,15,0,0"><Button x:Name="RestoreOriginal" Content="Restaurar resolução inicial" Padding="12,8" FontSize="12" DockPanel.Dock="Left"/><Button x:Name="HelpButton" Content="Imagem ainda usa a parte quebrada?" Background="Transparent" Foreground="#91A0B7" Padding="8" FontSize="12" HorizontalAlignment="Right"/></DockPanel>
+      <TextBlock x:Name="HotkeyText" Text="Emergência: Ctrl + Alt + R restaura a resolução inicial enquanto o programa estiver aberto." Style="{StaticResource Muted}" Margin="0,13,0,0"/>
+    </StackPanel>
+  </ScrollViewer>
+</Window>
