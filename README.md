@@ -18,6 +18,8 @@ O executável é portátil. No ZIP, extraia os arquivos e abra `TelaUtil.exe`. O
 
 Comece em 60 Hz ao cadastrar um modo novo. O posicionamento à esquerda preserva a frequência física atual do monitor. Sem confirmação, os testes revertem automaticamente.
 
+Na NVIDIA, o teste parte da resolução nativa do painel, inclusive quando uma resolução personalizada já está ativa. Se o driver recusar o recorte, você poderá testar uma área útil à esquerda para janelas maximizadas. Nesse caso, mantenha o Tela Útil aberto. A barra de tarefas e os aplicativos em tela cheia continuam usando o painel inteiro. **Ctrl + Alt + R** restaura a configuração anterior.
+
 **Exibição do Windows** abre as configurações de vídeo. Se essa tela já estava aberta durante o cadastro, feche e reabra para atualizar a lista. As frequências podem aparecer em configurações avançadas ou em **Propriedades do adaptador → Listar todos os modos**.
 
 ## Jogos que ignoram o alinhamento
@@ -60,7 +62,7 @@ A gravação de modos para depois de reiniciar depende do driver. Se ele não co
 
 Windows 10/11 x64, .NET Framework 4.8 e um driver de vídeo compatível. O cadastro de novos modos está implementado para AMD e NVIDIA, incluindo a integração destinada à GTX 1070. O monitor precisa estar conectado à saída controlada pela placa correspondente. Em computadores com mais de uma GPU, cada monitor pode oferecer recursos diferentes.
 
-A integração foi validada em hardware com a Radeon RX 6700 XT e o Odyssey G5. A integração da GTX 1070 passou por testes de estruturas e simulação do protocolo, mas ainda exige validação numa placa real. O cadastro de novos modos não está implementado para outros fabricantes; os recursos gerais do Windows podem continuar disponíveis.
+A integração foi validada em hardware com a Radeon RX 6700 XT e o Odyssey G5. Na GeForce GTX 1070 com driver 582.78, o cálculo de 2048 × 1440 a 60 Hz foi validado na placa. A aplicação, o salvamento e a reversão do modo nessa GPU foram testados em simulação. Para outros fabricantes, os recursos gerais do Windows podem continuar disponíveis.
 
 O programa é portátil. Não precisa de SDK nem de DLLs copiadas manualmente: utiliza as bibliotecas do driver instalado. O cadastro exige orientação Paisagem. Não altera overclock ou EDID diretamente no Registro. Se o driver exigir elevação, a mensagem orienta abrir como administrador.
 

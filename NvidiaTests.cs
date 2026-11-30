@@ -23,7 +23,7 @@ class NvidiaTests
             functions[0x9ea74659] = new Nvidia.PhysicalGpu(delegate(uint id, out IntPtr gpu) { gpu = new IntPtr(7); return id == 1070 ? 0 : -5; });
             functions[0xceee8e9f] = new Nvidia.GpuName(delegate(IntPtr gpu, StringBuilder name) { name.Append("NVIDIA GeForce GTX 1070"); return 0; });
             functions[0x175167e9] = new Nvidia.GetTiming(delegate(uint id, ref NvTimingInput input, out NvTiming timing) {
-                if (id != 1070 || input.Type != 6 || input.Flags != 0 || input.Version != 0x10018 || input.Hz != 60) throw new Exception("Bad CVT-RB input ABI");
+                if (id != 1070 || input.Type != 6 || input.Flags.InterlaceAndReserved != 0 || input.Flags.TvFormatOrTimingId != 0 || input.Flags.Scaling != 0 || input.Version != 0x10020 || input.Hz != 60) throw new Exception("Bad CVT-RB input ABI");
                 timing = new NvTiming { HVisible = (ushort)input.Width, VVisible = (ushort)input.Height, HTotal = (ushort)(input.Width + 160), VTotal = (ushort)(input.Height + 41), PixelClock = 19600,
                     Extra = new NvTimingExtra { LogicalHz = 60, HzTimes1000 = 60000, Name = new byte[40] } };
                 return 0;
@@ -54,7 +54,8 @@ class NvidiaTests
     static int Main()
     {
         try {
-            Assert(Marshal.SizeOf(typeof(NvTimingExtra)) == 64 && Marshal.SizeOf(typeof(NvTiming)) == 96 && Marshal.SizeOf(typeof(NvTimingInput)) == 24 && Marshal.SizeOf(typeof(NvCustomDisplay)) == 144, "NVAPI revision-1 ABI sizes");
+            Assert(Marshal.SizeOf(typeof(NvTimingExtra)) == 64 && Marshal.SizeOf(typeof(NvTiming)) == 96 && Marshal.SizeOf(typeof(NvTimingFlags)) == 12 && Marshal.SizeOf(typeof(NvTimingInput)) == 32 && Marshal.SizeOf(typeof(NvCustomDisplay)) == 144, "NVAPI revision-1 ABI sizes");
+            Assert(Marshal.OffsetOf(typeof(NvTimingInput), "Flags").ToInt32() == 16 && Marshal.OffsetOf(typeof(NvTimingInput), "Type").ToInt32() == 28, "GetTiming input matches native flag and override offsets");
             Assert(Marshal.OffsetOf(typeof(NvTiming), "PixelClock").ToInt32() == 28 && Marshal.OffsetOf(typeof(NvCustomDisplay), "Timing").ToInt32() == 44 && Marshal.OffsetOf(typeof(NvCustomDisplay), "Flags").ToInt32() == 140, "NVAPI field alignment matches official headers");
             Assert(Native.VendorFromId("PCI\\VEN_10DE&DEV_1B81") == "NVIDIA" && Native.VendorFromId("PCI\\VEN_1002&DEV_73DF") == "AMD" && Native.VendorFromId("PCI\\VEN_8086") == "Intel" && Native.VendorFromId(null) == "Outro", "Per-monitor vendor routing including GTX 1070 PCI vendor");
             var driver = new Driver();

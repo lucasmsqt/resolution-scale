@@ -27,14 +27,24 @@ namespace TelaUtil
         Process guard;
         int unsuccessfulFits;
         public bool Active { get { return state != null; } }
+        public bool WorkAreaOnly { get { return Active && state.Window == null; } }
         public bool Pending { get { return Active && state.DeadlineUtcTicks != 0; } }
         public void Begin(Display display, int width, int height, GameCandidate game)
         {
+            if (game == null) throw new ArgumentNullException("game");
+            BeginSession(display, width, height, game);
+        }
+        public void BeginWorkArea(Display display, int width, int height)
+        {
+            BeginSession(display, width, height, null);
+        }
+        void BeginSession(Display display, int width, int height, GameCandidate game)
+        {
             if (Active || File.Exists(RecoveryPath) || File.Exists(Storage.RecoveryPath)) throw new InvalidOperationException("Finalize o ajuste em andamento antes de iniciar o modo para jogos.");
             var physical = DisplayLayout.ReferenceSize(display);
-            if (width < 640 || height < 480 || width >= physical[0] || height > physical[1]) throw new InvalidOperationException("Para evitar tela cheia, escolha uma largura menor que a tela física (" + physical[0] + " px).");
-            var nativeLayout = DisplayLayout.Left(display, physical[0], physical[1]);
-            state = new GameRecovery { Token = Guid.NewGuid().ToString("N"), Device = display.Device, MonitorId = display.MonitorId, Layout = DisplayLayout.Capture(), WorkArea = GameWindows.WorkArea(display.Device), Window = GameWindows.Capture(game), DeadlineUtcTicks = DateTime.UtcNow.AddSeconds(20).Ticks,
+            if (width < 640 || height < 480 || width > physical[0] || height > physical[1] || (game != null && width == physical[0])) throw new InvalidOperationException("Escolha uma área menor que a tela física para este ajuste.");
+            var nativeLayout = display.Vendor == "NVIDIA" ? null : DisplayLayout.Left(display, physical[0], physical[1]);
+            state = new GameRecovery { Token = Guid.NewGuid().ToString("N"), Device = display.Device, MonitorId = display.MonitorId, Layout = DisplayLayout.Capture(), WorkArea = GameWindows.WorkArea(display.Device), Window = game == null ? null : GameWindows.Capture(game), DeadlineUtcTicks = DateTime.UtcNow.AddSeconds(20).Ticks,
                 Target = new WindowRect { Left = display.Mode.X, Top = display.Mode.Y, Right = display.Mode.X + width, Bottom = display.Mode.Y + height } };
             Storage.Write(RecoveryPath, state);
             stop = new EventWaitHandle(false, EventResetMode.ManualReset, "Local\\TelaUtil.Game.Stop." + state.Token);
@@ -44,13 +54,19 @@ namespace TelaUtil
                     guard = Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "--game-guard " + Process.GetCurrentProcess().Id + " " + state.Token) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden });
                     if (!ready.WaitOne(5000)) throw new InvalidOperationException("A restauração automática do modo para jogos não iniciou.");
                 }
-                DisplayLayout.Apply(nativeLayout, false);
+                if (nativeLayout == null) DisplayLayout.UseFullDesktop(display, physical);
+                else DisplayLayout.Apply(nativeLayout, false);
                 var work = GameWindows.WorkArea(display.Device);
                 work.Left = Math.Max(work.Left, state.Target.Left); work.Top = Math.Max(work.Top, state.Target.Top);
                 work.Right = Math.Min(work.Right, state.Target.Right); work.Bottom = Math.Min(work.Bottom, state.Target.Bottom);
                 state.WorkingTarget = work; Storage.Write(RecoveryPath, state);
                 GameWindows.SetWorkArea(work);
-                GameWindows.Fit(state.Window, state.Target);
+                if (!GameWindows.SameRect(GameWindows.WorkArea(state.Device), work))
+                    throw new InvalidOperationException("O Windows não aplicou a área útil solicitada ao monitor.");
+                if (state.Window != null) {
+                    GameWindows.Fit(state.Window, state.Target);
+                    GameWindows.UpdateGameOrder(state.Window, Native.GetForegroundWindow());
+                }
                 unsuccessfulFits = 0;
             } catch { Stop(); throw; }
         }
@@ -61,15 +77,18 @@ namespace TelaUtil
             Enter(gate);
             try {
                 if (!File.Exists(RecoveryPath) || guard == null || guard.HasExited || (Pending && DateTime.UtcNow.Ticks >= state.DeadlineUtcTicks)) throw new InvalidOperationException("O teste para jogos expirou.");
-                if (!GameWindows.SameRect(GameWindows.ClientBounds(state.Window), state.Target)) throw new InvalidOperationException("O jogo ainda não aceitou a área escolhida. Use o modo Janela nas configurações dele.");
+                if (!GameWindows.SameRect(GameWindows.WorkArea(state.Device), state.WorkingTarget)) throw new InvalidOperationException("A área útil mudou durante o teste.");
+                if (state.Window != null && !GameWindows.SameRect(GameWindows.ClientBounds(state.Window), state.Target)) throw new InvalidOperationException("O jogo ainda não aceitou a área escolhida. Use o modo Janela nas configurações dele.");
                 state.DeadlineUtcTicks = 0; Storage.Write(RecoveryPath, state);
             } finally { gate.ReleaseMutex(); }
         }
         public bool Maintain()
         {
             if (!Active) return false;
-            if (!File.Exists(RecoveryPath) || !GameWindows.Matches(state.Window)) { Stop(); return false; }
+            if (!File.Exists(RecoveryPath) || (state.Window != null && !GameWindows.Matches(state.Window))) { Stop(); return false; }
             if (!GameWindows.SameRect(GameWindows.WorkArea(state.Device), state.WorkingTarget)) GameWindows.SetWorkArea(state.WorkingTarget);
+            if (state.Window == null) return true;
+            GameWindows.UpdateGameOrder(state.Window, Native.GetForegroundWindow());
             if (GameWindows.IsMinimized(state.Window)) return true;
             if (!GameWindows.SameRect(GameWindows.ClientBounds(state.Window), state.Target)) {
                 if (++unsuccessfulFits > 8) throw new InvalidOperationException("O jogo está substituindo a posição da janela. Selecione Janela dentro dele e tente novamente.");
@@ -83,7 +102,7 @@ namespace TelaUtil
             if (!connected) throw new InvalidOperationException("Reconecte o monitor para restaurar o modo para jogos.");
             DisplayLayout.Apply(recovery.Layout, false);
             GameWindows.SetWorkArea(recovery.WorkArea);
-            try { GameWindows.Restore(recovery.Window); }
+            try { if (recovery.Window != null) GameWindows.Restore(recovery.Window); }
             catch (Exception ex) { Storage.Log("Desktop restaurado; não foi possível restaurar a moldura do jogo: " + ex.Message); }
         }
         public void Stop()
@@ -110,14 +129,14 @@ namespace TelaUtil
                     while (!stop.WaitOne(250)) {
                         if (!File.Exists(RecoveryPath)) return 0;
                         var r = Storage.Read<GameRecovery>(RecoveryPath); if (r.Token != token) return 0;
-                        if (!parent.HasExited && GameWindows.Matches(r.Window) && (r.DeadlineUtcTicks == 0 || DateTime.UtcNow.Ticks < r.DeadlineUtcTicks)) continue;
+                        if (!parent.HasExited && (r.Window == null || GameWindows.Matches(r.Window)) && (r.DeadlineUtcTicks == 0 || DateTime.UtcNow.Ticks < r.DeadlineUtcTicks)) continue;
                         int acquired;
                         try { acquired = WaitHandle.WaitAny(new WaitHandle[] { stop, gate }); } catch (AbandonedMutexException) { acquired = 1; }
                         if (acquired == 0) return 0;
                         try {
                             if (stop.WaitOne(0) || !File.Exists(RecoveryPath)) return 0;
                             r = Storage.Read<GameRecovery>(RecoveryPath);
-                            if (!parent.HasExited && GameWindows.Matches(r.Window) && (r.DeadlineUtcTicks == 0 || DateTime.UtcNow.Ticks < r.DeadlineUtcTicks)) continue;
+                            if (!parent.HasExited && (r.Window == null || GameWindows.Matches(r.Window)) && (r.DeadlineUtcTicks == 0 || DateTime.UtcNow.Ticks < r.DeadlineUtcTicks)) continue;
                             Restore(r); File.Delete(RecoveryPath); Storage.Log("Modo para jogos restaurado pelo processo de proteção."); return 0;
                         } finally { gate.ReleaseMutex(); }
                     }

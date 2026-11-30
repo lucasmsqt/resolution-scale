@@ -40,6 +40,7 @@ namespace TelaUtil
         DateTime trialUntil;
         ComboBox monitors, modes, created;
         TextBox width, height, hz;
+        uint maxRefreshHz;
         public Window Window { get { return window; } }
         T Get<T>(string name) where T : FrameworkElement { return (T)window.FindName(name); }
         void On(string name, Action action) { Get<Button>(name).Click += delegate { Run(action); }; }
@@ -99,7 +100,7 @@ namespace TelaUtil
             timer.Tick += delegate {
                 if (gameMode.Pending) {
                     int seconds = Math.Max(0, (int)Math.Ceiling((trialUntil - DateTime.UtcNow).TotalSeconds));
-                    Get<TextBlock>("CountdownText").Text = "O jogo ficou à esquerda? Revertendo em " + seconds + " segundos.";
+                    Get<TextBlock>("CountdownText").Text = (gameMode.WorkAreaOnly ? "As janelas maximizadas ficaram à esquerda?" : "O jogo ficou à esquerda?") + " Revertendo em " + seconds + " segundos.";
                     if (seconds == 0 || !File.Exists(GameMode.RecoveryPath)) Run(RestoreGame);
                     return;
                 }
@@ -115,7 +116,8 @@ namespace TelaUtil
             };
             gameTimer.Start(); RefreshGames();
             window.Closing += delegate(object sender, System.ComponentModel.CancelEventArgs e) {
-                try { gameMode.Dispose(); trial.Dispose(); }
+                timer.Stop();
+                try { gameMode.Dispose(); trial.Revert(Program.ConfirmCurrentMode); }
                 catch (Exception ex) { e.Cancel = true; Error(ex); return; }
                 timer.Stop(); gameTimer.Stop();
                 if (source != null) { Native.UnregisterHotKey(source.Handle, 1); Native.UnregisterHotKey(source.Handle, 2); source.RemoveHook(Hook); }
@@ -128,7 +130,7 @@ namespace TelaUtil
         {
             Storage.Log(ex.ToString());
             Status(ex.Message, true);
-            if (!trial.Pending) SetTrialUI(false);
+            if (!trial.Pending) SetTrialUI(gameMode.Pending);
         }
         void Status(string message, bool error = false)
         {
@@ -200,7 +202,7 @@ namespace TelaUtil
             if (!int.TryParse(width.Text, out w) || !int.TryParse(height.Text, out h) || !int.TryParse(hz.Text, out rate)) throw new InvalidOperationException("Preencha largura, altura e frequência com números inteiros.");
             if (w < 640 || h < 480 || w > preview.FullWidth || h > preview.FullHeight) throw new InvalidOperationException("Use largura de 640 a " + preview.FullWidth + " e altura de 480 a " + preview.FullHeight + " pixels.");
             if (w % 8 != 0) throw new InvalidOperationException("Use uma largura múltipla de 8 (por exemplo, " + (w / 8 * 8) + "). O editor ajusta isso ao arrastar.");
-            if (rate < 24 || rate > Math.Max(60, display.Mode.Frequency)) throw new InvalidOperationException("Use uma frequência de 24 a " + Math.Max(60, display.Mode.Frequency) + " Hz. Comece em 60 Hz.");
+            if (rate < 24 || rate > maxRefreshHz) throw new InvalidOperationException("Use uma frequência de 24 a " + maxRefreshHz + " Hz para este monitor.");
             return new[] { w, h, rate };
         }
         bool CanCreate { get { return (target != null && target.Supported) || (nvTarget != null && nvTarget.Supported); } }
@@ -211,6 +213,8 @@ namespace TelaUtil
             var choices = Native.Modes(display.Device).Where(m => m.BitsPerPel == 32 && (m.DisplayFlags & 2) == 0)
                 .GroupBy(m => m.Width + "/" + m.Height + "/" + m.Frequency).Select(g => new ModeChoice { Mode = g.First() })
                 .OrderByDescending(m => m.Mode.Width).ThenByDescending(m => m.Mode.Height).ThenByDescending(m => m.Mode.Frequency).ToList();
+            maxRefreshHz = Math.Max(60u, choices.Select(m => m.Mode.Frequency).DefaultIfEmpty(current.Frequency).Max());
+            maxRefreshHz = Math.Max(maxRefreshHz, current.Frequency);
             modes.ItemsSource = choices;
             modes.SelectedItem = choices.FirstOrDefault(m => m.Mode.Width == current.Width && m.Mode.Height == current.Height && m.Mode.Frequency == current.Frequency);
             var owned = profiles.Where(SameMonitor).ToList();
@@ -241,7 +245,12 @@ namespace TelaUtil
             }
             // Track ownership before mutation, including a driver call that partially succeeds.
             if (nvMode.HasValue) {
-                trial.Begin(display, Native.Current(display.Device), null, nvTarget.DisplayId, nvMode.Value);
+                try { trial.Begin(display, Native.Current(display.Device), null, nvTarget.DisplayId, nvMode.Value); }
+                catch (InvalidOperationException ex) {
+                    if (!trial.Pending && DisplayLayout.PreferredRefresh(FreshDisplay(), s[0], s[1], s[2]) != null)
+                        throw new InvalidOperationException(ex.Message + " Clique em Testar resolução para usar a frequência nativa do painel com o tamanho atual.", ex);
+                    throw;
+                }
                 trialUntil = DateTime.UtcNow.AddSeconds(15);
                 SetTrialUI(true); timer.Start(); PositionLeft();
                 Status("Resolução em teste. Clique em Salvar e manter para cadastrar esta resolução no Windows. Sem confirmação, a imagem será restaurada e o modo não será salvo.");
@@ -260,12 +269,24 @@ namespace TelaUtil
             if (amd.LastFlushStatus < 0) message += " O driver não confirmou a gravação para após reiniciar; o perfil fica salvo aqui para recriar se necessário.";
             Status(message);
         }
+        Display FreshDisplay()
+        {
+            return Native.Displays().First(d => d.Device == display.Device && d.MonitorId == display.MonitorId);
+        }
         void Test()
         {
             var s = ReadSize();
             var mode = Native.Find(display.Device, s[0], s[1], s[2]);
-            if (!mode.HasValue) throw new InvalidOperationException("Cadastre esta resolução no Windows primeiro.");
-            trial.Begin(display, mode.Value);
+            if (mode.HasValue) trial.Begin(display, mode.Value);
+            else {
+                var fresh = FreshDisplay();
+                var layout = DisplayLayout.PreferredRefresh(fresh, s[0], s[1], s[2]);
+                if (layout == null) throw new InvalidOperationException("Cadastre esta resolução no Windows primeiro.");
+                if (DisplayLayout.SameSignalRate(s[2], DisplayLayout.SignalHz(DisplayLayout.Capture(), fresh))) {
+                    Status("O desktop já está em " + s[0] + " × " + s[1] + " com o sinal a " + s[2] + " Hz."); return;
+                }
+                trial.BeginRefresh(fresh, s[2], layout);
+            }
             trialUntil = DateTime.UtcNow.AddSeconds(15);
             SetTrialUI(true); timer.Start(); PositionLeft();
             Status("Resolução aplicada para teste. Confirme se toda a imagem ficou na parte utilizável.");
@@ -274,20 +295,27 @@ namespace TelaUtil
         {
             var size = ReadSize();
             var fresh = Native.Displays().First(d => d.Device == display.Device && d.MonitorId == display.MonitorId);
-            var aligned = DisplayLayout.Left(fresh, size[0], size[1]);
-            trial.Begin(fresh, fresh.Mode, aligned);
-            try {
-                if (!DisplayLayout.IsLeft(fresh, size[0], size[1])) throw new InvalidOperationException("O driver alterou o posicionamento solicitado. O teste será revertido.");
-            } catch { trial.Revert(); throw; }
+            try { trial.BeginLeft(fresh, size[0], size[1]); }
+            catch (LayoutRejectedException ex) {
+                if (fresh.Vendor != "NVIDIA" || trial.Pending || File.Exists(Storage.RecoveryPath)) throw;
+                Storage.Log(ex.ToString());
+                if (MessageBox.Show(window, ex.Message + "\n\nQuer testar a área útil à esquerda para janelas maximizadas? O painel usará a resolução nativa. A barra de tarefas e os jogos em tela cheia continuam usando a tela inteira.",
+                    "Posicionar janelas à esquerda", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) {
+                    Status("Teste de posicionamento cancelado."); return;
+                }
+                gameMode.BeginWorkArea(fresh, size[0], size[1]);
+            }
             trialUntil = DateTime.UtcNow.AddSeconds(15);
             SetTrialUI(true); timer.Start(); PositionLeft();
-            Status("O Windows confirmou o desktop no canto superior esquerdo. Confira a posição no painel e clique em Manter resolução se ficou correto. A frequência física atual do monitor foi preservada.");
+            Status(gameMode.WorkAreaOnly ? "Maximize uma janela e confira a borda direita. Para manter essa área útil, deixe o Tela Útil aberto." :
+                "O Windows confirmou o desktop no canto superior esquerdo. Confira a posição no painel antes de manter.");
+            window.Dispatcher.BeginInvoke(new Action(() => Get<Border>("TrialBar").BringIntoView()));
         }
         void SetTrialUI(bool active)
         {
             bool locked = active || gameMode.Active;
             Get<Border>("TrialBar").Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-            Get<Button>("KeepMode").Content = gameMode.Pending ? "Manter jogo fixado" : active && trial.NvidiaRegistration ? "Salvar e manter" : "Manter resolução";
+            Get<Button>("KeepMode").Content = gameMode.WorkAreaOnly ? "Manter área útil" : gameMode.Pending ? "Manter jogo fixado" : active && trial.NvidiaRegistration ? "Salvar e manter" : "Manter resolução";
             monitors.IsEnabled = !locked;
             Get<Button>("TestMode").IsEnabled = !locked;
             Get<Button>("TestLeft").IsEnabled = !locked;
@@ -297,7 +325,7 @@ namespace TelaUtil
             Get<Button>("CenterScaling").IsEnabled = !locked && display.Vendor == "AMD";
             Get<Button>("RestoreScaling").IsEnabled = !locked && display.Vendor == "AMD";
             Get<Button>("FitGame").IsEnabled = !locked;
-            Get<Button>("RestoreGame").IsEnabled = gameMode.Active;
+            Get<Button>("RestoreGame").IsEnabled = gameMode.Active && !gameMode.WorkAreaOnly;
             Get<ComboBox>("GameChoice").IsEnabled = !locked;
             Get<Button>("RefreshGames").IsEnabled = !locked;
             preview.IsEnabled = !locked;
@@ -324,7 +352,9 @@ namespace TelaUtil
         }
         void RestoreGame()
         {
+            bool workOnly = gameMode.WorkAreaOnly;
             gameMode.Stop(); timer.Stop(); SetTrialUI(false); PositionLeft(); RefreshLists();
+            if (workOnly) { Status("Área útil e resolução anteriores restauradas."); return; }
             Get<TextBlock>("GameStatus").Text = "Modo para jogos desativado. Janela e desktop anteriores restaurados.";
             Status("Janela do jogo e configuração anterior do desktop restauradas.");
         }
@@ -332,6 +362,10 @@ namespace TelaUtil
         {
             if (gameMode.Pending) {
                 gameMode.Keep(); timer.Stop(); SetTrialUI(false);
+                if (gameMode.WorkAreaOnly) {
+                    Status("Área útil mantida para janelas maximizadas. Ctrl + Alt + R, Restaurar resolução inicial ou fechar o Tela Útil desfaz o ajuste.");
+                    return;
+                }
                 Get<TextBlock>("GameStatus").Text = "Jogo fixado à esquerda. Ctrl + Alt + G restaura. Deixe o Tela Útil aberto.";
                 Status("Jogo fixado à esquerda. Para desfazer, use Restaurar jogo ou Ctrl + Alt + G. Fechar o Tela Útil também restaura o estado anterior."); return;
             }
@@ -342,7 +376,10 @@ namespace TelaUtil
         {
             if (gameMode.Active) { RestoreGame(); return; }
             bool nvidiaTrial = trial.NvidiaRegistration;
-            trial.Revert(); timer.Stop(); SetTrialUI(false); RefreshLists(); PositionLeft();
+            timer.Stop();
+            bool restored = trial.Revert(Program.ConfirmCurrentMode);
+            SetTrialUI(false); RefreshLists(); PositionLeft();
+            if (!restored) { Status("Modo atual do Windows mantido. A cópia da recuperação foi guardada."); return; }
             Status(nvidiaTrial ? "Teste cancelado. A resolução anterior foi restaurada; o modo de teste não foi cadastrado." : "Resolução anterior restaurada. O modo cadastrado continua disponível no Windows.");
         }
         void RestoreInitial()

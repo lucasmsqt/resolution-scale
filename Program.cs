@@ -20,8 +20,13 @@ namespace TelaUtil
                 try {
                     if (File.Exists(GameMode.RecoveryPath)) { GameMode.Restore(Storage.Read<GameRecovery>(GameMode.RecoveryPath)); File.Delete(GameMode.RecoveryPath); }
                     if (File.Exists(Storage.RecoveryPath)) {
-                        ResolutionTrial.Restore(Storage.Read<Recovery>(Storage.RecoveryPath));
-                        File.Delete(Storage.RecoveryPath);
+                        var saved = Storage.Read<Recovery>(Storage.RecoveryPath);
+                        bool keep = ResolutionTrial.CanKeepPersistedMode(saved) && MessageBox.Show(
+                            "O Windows já usa e tem salvo o modo " + saved.NvidiaWidth + " × " + saved.NvidiaHeight + " a " + saved.NvidiaHz +
+                            " Hz. Deseja manter essa configuração? Escolha Não para restaurar a configuração anterior ao teste.",
+                            "Manter a resolução atual?", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+                        if (keep || ResolutionTrial.RestoreOrKeepCurrent(saved, ConfirmCurrentMode))
+                            File.Delete(Storage.RecoveryPath);
                     }
                     var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
                     app.DispatcherUnhandledException += delegate(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e) {
@@ -32,6 +37,13 @@ namespace TelaUtil
                     return 0;
                 } catch (Exception ex) { Storage.Log(ex.ToString()); MessageBox.Show(ex.Message, "Tela Útil", MessageBoxButton.OK, MessageBoxImage.Error); return 1; }
             }
+        }
+        internal static bool ConfirmCurrentMode(DevMode mode)
+        {
+            return MessageBox.Show("O Windows recusou a configuração anterior. A imagem está utilizável em " +
+                mode.Width + " × " + mode.Height + " a " + mode.Frequency +
+                " Hz? Clique em Sim para manter esse modo e guardar uma cópia da recuperação. Clique em Não para tentar restaurar depois.",
+                "Manter o modo atual do Windows?", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
         }
     }
 }

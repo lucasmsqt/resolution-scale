@@ -42,6 +42,23 @@ namespace TelaUtil
     }
     public static class GameWindows
     {
+        const long WsExTopmost = 0x8;
+
+        static void SetTopmost(IntPtr h, bool topmost)
+        {
+            if (((GetWindowLongPtr(h, -20).ToInt64() & WsExTopmost) != 0) == topmost) return;
+            const uint noSizeMoveActivateOrOwnerOrder = 0x1 | 0x2 | 0x10 | 0x200;
+            if (!SetWindowPos(h, new IntPtr(topmost ? -1 : -2), 0, 0, 0, 0, noSizeMoveActivateOrOwnerOrder))
+                throw Error("ajustar a ordem das janelas");
+        }
+
+        public static void UpdateGameOrder(GameWindowSnapshot window, IntPtr foreground)
+        {
+            if (!Matches(window)) return;
+            var h = new IntPtr(window.Handle);
+            SetTopmost(h, (window.ExtendedStyle & WsExTopmost) != 0 || (foreground == h && !IsIconic(h)));
+        }
+
         delegate bool EnumCallback(IntPtr hwnd, IntPtr data);
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         struct MonitorInfo
@@ -155,6 +172,7 @@ namespace TelaUtil
         {
             if (!Matches(window)) return;
             var h = new IntPtr(window.Handle);
+            SetTopmost(h, (window.ExtendedStyle & WsExTopmost) != 0);
             SetStyle(h, -16, window.Style); SetStyle(h, -20, window.ExtendedStyle);
             var placement = window.Placement;
             if (!SetWindowPlacement(h, ref placement)) throw Error("restaurar a posição anterior do jogo");
